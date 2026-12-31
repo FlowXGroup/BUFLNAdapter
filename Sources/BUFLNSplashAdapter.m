@@ -10,12 +10,13 @@
 @property (nonatomic, strong, nullable) FLNSplashAd *splashAd;
 @property (nonatomic, weak, nullable) UIView *customBottomView;
 @property (nonatomic, copy) NSDictionary *lastLoadParameter;
+@property (nonatomic, assign) BOOL didRenderSuccess;
 @end
 
 @implementation BUFLNSplashAdapter
 
 - (BUMMediatedAdStatus)mediatedAdStatus {
-    if (self.splashAd && [self.splashAd isReady]) {
+    if (self.didRenderSuccess && self.splashAd && [self.splashAd isReady]) {
         return BUMMediatedAdStatusNormal;
     }
     return BUMMediatedAdStatusUnknown;
@@ -24,6 +25,8 @@
 - (void)loadSplashAdWithSlotID:(NSString *)slotID andParameter:(NSDictionary *)parameter {
     self.lastLoadParameter = parameter ?: @{};
     self.customBottomView = parameter[BUMAdLoadingParamSPCustomBottomView];
+    self.didRenderSuccess = NO;
+    self.splashAd.delegate = nil;
     self.splashAd = [[FLNSplashAd alloc] initWithPosId:slotID];
     self.splashAd.delegate = self;
     id timeoutVal = parameter[BUMAdLoadingParamSPTolerateTimeout];
@@ -37,13 +40,15 @@
 }
 
 - (void)showSplashAdInWindow:(UIWindow *)window parameter:(NSDictionary *)__unused parameter {
-    if (!window || !self.splashAd || ![self.splashAd isReady]) {
+    if (!window || !self.didRenderSuccess || !self.splashAd || ![self.splashAd isReady]) {
         return;
     }
     [self.splashAd showAdInWindow:window withBottomView:self.customBottomView];
 }
 
 - (void)dismissSplashAd {
+    self.didRenderSuccess = NO;
+    self.splashAd.delegate = nil;
     self.customBottomView = nil;
     self.splashAd = nil;
 }
@@ -54,14 +59,37 @@
 
 #pragma mark - FLNSplashAdDelegate
 
-- (void)splashAdDidLoad:(FLNSplashAd *)splashAd {
+- (void)splashAdDidLoad:(FLNSplashAd *)__unused splashAd {
+    // 6.2.3.15+ 等待素材就绪回调 splashAdRenderSuccess: 后再通知 GroMore 加载成功
+}
+
+- (void)splashAdLoadFail:(FLNSplashAd *)splashAd error:(NSError *)error {
+    if (splashAd != self.splashAd) {
+        return;
+    }
+    self.didRenderSuccess = NO;
+    NSDictionary *ext = [BUFLNAdBidUtil loadExtWithECPM:-1
+                                            requestId:splashAd.requestId
+                                            parameter:nil];
+    [self.bridge splashAd:self didLoadFailWithError:error ext:ext];
+}
+
+- (void)splashAdRenderSuccess:(FLNSplashAd *)splashAd {
+    if (splashAd != self.splashAd) {
+        return;
+    }
+    self.didRenderSuccess = YES;
     NSDictionary *ext = [BUFLNAdBidUtil loadExtWithECPM:splashAd.eCPM
                                             requestId:splashAd.requestId
                                             parameter:self.lastLoadParameter];
     [self.bridge splashAd:self didLoadWithExt:ext];
 }
 
-- (void)splashAdLoadFail:(FLNSplashAd *)splashAd error:(NSError *)error {
+- (void)splashAdRenderFail:(FLNSplashAd *)splashAd error:(NSError *)error {
+    if (splashAd != self.splashAd) {
+        return;
+    }
+    self.didRenderSuccess = NO;
     NSDictionary *ext = [BUFLNAdBidUtil loadExtWithECPM:-1
                                             requestId:splashAd.requestId
                                             parameter:nil];
@@ -82,6 +110,8 @@
 
 - (void)splashAdClosed:(FLNSplashAd *)__unused splashAd {
     [self.bridge splashAdDidClose:self];
+    self.didRenderSuccess = NO;
+    self.splashAd.delegate = nil;
     self.customBottomView = nil;
     self.splashAd = nil;
 }

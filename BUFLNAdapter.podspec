@@ -20,7 +20,7 @@ Pod::Spec.new do |s|
   s.source_files        = 'Sources/**/*.{h,m}'
   s.public_header_files = 'Sources/**/*.h'
 
-  s.dependency 'FLNAdSDK', '>= 6.2.3.11'
+  s.dependency 'FLNAdSDK', '>= 6.2.4.12'
   s.dependency 'Ads-CN/BUAdSDK'
   s.dependency 'Ads-CN/CSJMediation'
 
